@@ -10,6 +10,7 @@ public interface ITrackersModule : IEmbodyModule
     JSONStorableBool useProfileJSON { get; }
     JSONStorableBool restorePoseAfterPossessJSON { get; }
     JSONStorableBool previewTrackerOffsetJSON { get; }
+    JSONStorableBool useVMCJSON { get; }
     List<MotionControllerWithCustomPossessPoint> motionControls { get; }
     IEnumerable<MotionControllerWithCustomPossessPoint> viveTrackers { get; }
     IEnumerable<MotionControllerWithCustomPossessPoint> headAndHands { get; }
@@ -42,12 +43,20 @@ public class TrackersModule : EmbodyModuleBase, ITrackersModule
         .Where(t => MotionControlNames.IsHeadOrHands(t.name));
 
     public List<FreeControllerV3WithSnapshot> controllers { get; } = new List<FreeControllerV3WithSnapshot>();
+    public VmcReceiverSource vmcReceiver { get; private set; }
+    public JSONStorableBool useVMCJSON { get; } = new JSONStorableBool("UseVMC", false);
+        public MotionControllerWithCustomPossessPoint rootMotionControl { get; private set; }
+        public MotionControllerWithCustomPossessPoint hipsMotionControl { get; private set; }
+
+        private GameObject _vmcRootGO;
+        private GameObject _vmcHipsGO;
     public JSONStorableBool useProfileJSON { get; } = new JSONStorableBool("ImportDefaultsOnLoad", true);
     public JSONStorableBool restorePoseAfterPossessJSON { get; } = new JSONStorableBool("RestorePoseAfterPossess", true);
     public JSONStorableBool previewTrackerOffsetJSON { get; } = new JSONStorableBool("PreviewTrackerOffset", false);
 
-    private FreeControllerV3WithSnapshot _leftHandController;
+        private FreeControllerV3WithSnapshot _leftHandController;
     private FreeControllerV3WithSnapshot _rightHandController;
+    
 
     public override void InitStorables()
     {
@@ -80,6 +89,18 @@ public class TrackersModule : EmbodyModuleBase, ITrackersModule
         AddMotionControl($"{MotionControlNames.ViveTrackerPrefix}6", () => context.viveTracker6 != null && context.viveTracker6.gameObject.activeInHierarchy ? context.viveTracker6 : null);
         AddMotionControl($"{MotionControlNames.ViveTrackerPrefix}7", () => context.viveTracker7 != null && context.viveTracker7.gameObject.activeInHierarchy ? context.viveTracker7 : null);
         AddMotionControl($"{MotionControlNames.ViveTrackerPrefix}8", () => context.viveTracker8 != null && context.viveTracker8.gameObject.activeInHierarchy ? context.viveTracker8 : null);
+
+        rootMotionControl = AddMotionControl($"{MotionControlNames.VmcTrackerPrefix}{MotionControlNames.VmcRoot}", () => vmcReceiver != null && vmcReceiver.RootTransform != null ? vmcReceiver.RootTransform : null);
+                rootMotionControl.enabled = false;
+                hipsMotionControl = AddMotionControl($"{MotionControlNames.VmcTrackerPrefix}{MotionControlNames.VmcHips}", () => _vmcHipsGO != null ? _vmcHipsGO.transform : null);
+                hipsMotionControl.enabled = false;
+
+                useVMCJSON.setCallbackFunction = val =>
+        {
+            if (val) StartVmcReceiver();
+            else StopVmcReceiver();
+            if (enabled) TryBindTrackers();
+        };
 
         previewTrackerOffsetJSON.setCallbackFunction = val =>
         {
@@ -135,10 +156,63 @@ public class TrackersModule : EmbodyModuleBase, ITrackersModule
         headMotionControl.offsetControllerBase = -eyesCenter;
     }
 
+                private void StartVmcReceiver()
+    {
+        if (vmcReceiver != null) return;
+                _vmcRootGO = new GameObject("EmbodyVmcRoot_" + MotionControlNames.VmcRoot);
+        _vmcRootGO.transform.SetParent(SuperController.singleton.worldScaleTransform, false);
+        _vmcHipsGO = new GameObject("EmbodyVmcHips_" + MotionControlNames.VmcHips);
+        _vmcHipsGO.transform.SetParent(SuperController.singleton.worldScaleTransform, false);
+        vmcReceiver = new VmcReceiverSource();
+        vmcReceiver.Start(VmcReceiverSource.DefaultPort, _vmcRootGO.transform, ex =>
+            SuperController.LogError($"Embody: Failed to start VMC receiver on port {VmcReceiverSource.DefaultPort}: {ex.Message}"));
+        if (rootMotionControl != null && !rootMotionControl.enabled)
+        {
+            rootMotionControl.enabled = true;
+        }
+        if (hipsMotionControl != null && !hipsMotionControl.enabled)
+        {
+            hipsMotionControl.enabled = true;
+        }
+    }
+
+    private void StopVmcReceiver()
+    {
+        if (vmcReceiver == null) return;
+        vmcReceiver.Stop();
+        vmcReceiver = null;
+                if (_vmcRootGO != null)
+        {
+            Destroy(_vmcRootGO);
+            _vmcRootGO = null;
+        }
+        if (_vmcHipsGO != null)
+        {
+            Destroy(_vmcHipsGO);
+            _vmcHipsGO = null;
+        }
+        if (rootMotionControl != null && rootMotionControl.enabled)
+        {
+            rootMotionControl.enabled = false;
+        }
+        if (hipsMotionControl != null && hipsMotionControl.enabled)
+        {
+            hipsMotionControl.enabled = false;
+        }
+    }
+
+                private void Update()
+        {
+            vmcReceiver?.Update();
+            vmcReceiver?.UpdateBone(MotionControlNames.VmcHips, _vmcHipsGO != null ? _vmcHipsGO.transform : null);
+        }
+
     public override void OnEnable()
     {
         base.OnEnable();
 
+                if (useVMCJSON.val)
+            StartVmcReceiver();
         TryBindTrackers();
     }
 
@@ -164,6 +238,11 @@ public class TrackersModule : EmbodyModuleBase, ITrackersModule
         BindFingers();
         foreach (var motionControl in viveTrackers)
             Bind(motionControl);
+                if (useVMCJSON.val)
+        {
+            Bind(rootMotionControl);
+            Bind(hipsMotionControl);
+        }
     }
 
     private static IEnumerator KeepHeadInPlaceCo(NavigationRigSnapshot rigSnapshot)
@@ -269,6 +348,7 @@ public class TrackersModule : EmbodyModuleBase, ITrackersModule
     {
         base.OnDisable();
 
+        StopVmcReceiver();
         ReleaseFingers();
 
         foreach (var c in controllers)
@@ -309,6 +389,7 @@ public class TrackersModule : EmbodyModuleBase, ITrackersModule
 
     public void OnDestroy()
     {
+        StopVmcReceiver();
         foreach (var c in motionControls)
         {
             if (c.trackerPointTransform != null)
@@ -377,6 +458,7 @@ public class TrackersModule : EmbodyModuleBase, ITrackersModule
         {
             useProfileJSON.StoreJSON(jc);
         }
+        useVMCJSON.StoreJSON(jc);
 
         var doExportProfile = toScene && !useProfileJSON.val || toProfile;
         if (doExportProfile)
@@ -397,6 +479,7 @@ public class TrackersModule : EmbodyModuleBase, ITrackersModule
         if (fromScene)
         {
             useProfileJSON.RestoreFromJSON(jc);
+            useVMCJSON.RestoreFromJSON(jc);
         }
 
         var doImportProfile = fromScene && !useProfileJSON.val || fromProfile;
@@ -420,6 +503,7 @@ public class TrackersModule : EmbodyModuleBase, ITrackersModule
         useProfileJSON.SetValToDefault();
         restorePoseAfterPossessJSON.SetValToDefault();
         previewTrackerOffsetJSON.SetValToDefault();
+        useVMCJSON.SetValToDefault();
 
         foreach (var mc in context.trackers.motionControls)
             mc.ResetToDefault();

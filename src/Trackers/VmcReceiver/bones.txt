@@ -1,0 +1,20 @@
+  Hips
+  LeftUpperLeg
+  RightUpperLeg
+  LeftLowerLeg
+  RightLowerLeg
+  LeftFoot
+  RightFoot
+  Spine
+  Chest
+  UpperChest
+  Neck
+  // Head
+  LeftShoulder
+  RightShoulder
+  LeftUpperArm
+  RightUpperArm
+  LeftLowerArm
+  RightLowerArm
+  //LeftHand
+  //RightHand

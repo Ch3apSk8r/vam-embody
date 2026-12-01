@@ -38,6 +38,8 @@ public class TrackersSettingsScreen : ScreenBase, IScreen
 
         CreateToggle(_trackers.previewTrackerOffsetJSON, true).label = "Preview offset in 3D";
 
+        CreateToggle(_trackers.useVMCJSON, true).label = "Use VMC Receiver";
+
         _handsToggleJSON = new JSONStorableBool("Enable hands", _trackers.leftHandMotionControl.enabled || _trackers.rightHandMotionControl.enabled);
         CreateToggle(_handsToggleJSON, true);
         _handsToggleJSON.setCallbackFunction = val =>

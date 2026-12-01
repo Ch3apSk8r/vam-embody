@@ -4,6 +4,9 @@
     public const string LeftHand = "LeftHand";
     public const string RightHand = "RightHand";
     public const string ViveTrackerPrefix = "ViveTracker";
+    public const string VmcTrackerPrefix = "VmcTracker";
+    public const string VmcRoot = "Root";
+    public const string VmcHips = "Hips";
 
     public static bool IsHeadOrHands(string name)
     {
@@ -18,5 +21,10 @@
     public static bool IsViveTracker(string name)
     {
         return name.StartsWith(ViveTrackerPrefix);
+    }
+
+    public static bool IsVmcTracker(string name)
+    {
+        return name.StartsWith(VmcTrackerPrefix);
     }
 }

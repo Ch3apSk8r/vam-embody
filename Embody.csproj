@@ -120,6 +120,10 @@
     <Compile Include="src\Trackers\TrackerAutoSetup.cs" />
     <Compile Include="src\Trackers\TrackersModule.cs" />
     <Compile Include="src\Trackers\TrackersSettingsScreen.cs" />
+    <Compile Include="src\Trackers\VmcReceiver\OscTypes.cs" />
+    <Compile Include="src\Trackers\VmcReceiver\OscParser.cs" />
+    <Compile Include="src\Trackers\VmcReceiver\VmcReceiver.cs" />
+    <Compile Include="src\Trackers\VmcReceiver\VmcReceiverSource.cs" />
     <Compile Include="src\Utilities\PossessionPose.cs" />
     <Compile Include="src\Utilities\Utilities.cs" />
     <Compile Include="src\Utilities\MoreScreen.cs" />

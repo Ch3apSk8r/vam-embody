@@ -49,6 +49,10 @@ src\Trackers\OffsetPreview.cs
 src\Trackers\TrackerAutoSetup.cs
 src\Trackers\TrackersModule.cs
 src\Trackers\TrackersSettingsScreen.cs
+src\Trackers\VmcReceiver\OscTypes.cs
+src\Trackers\VmcReceiver\OscParser.cs
+src\Trackers\VmcReceiver\VmcReceiver.cs
+src\Trackers\VmcReceiver\VmcReceiverSource.cs
 src\Utilities\MoreScreen.cs
 src\Utilities\PossessionPose.cs
 src\Utilities\Utilities.cs
