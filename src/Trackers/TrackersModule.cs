@@ -45,18 +45,17 @@ public class TrackersModule : EmbodyModuleBase, ITrackersModule
     public List<FreeControllerV3WithSnapshot> controllers { get; } = new List<FreeControllerV3WithSnapshot>();
     public VmcReceiverSource vmcReceiver { get; private set; }
     public JSONStorableBool useVMCJSON { get; } = new JSONStorableBool("UseVMC", false);
-        public MotionControllerWithCustomPossessPoint rootMotionControl { get; private set; }
-        public MotionControllerWithCustomPossessPoint hipsMotionControl { get; private set; }
+    public MotionControllerWithCustomPossessPoint rootMotionControl { get; private set; }
+    public MotionControllerWithCustomPossessPoint hipsMotionControl { get; private set; }
 
-        private GameObject _vmcRootGO;
-        private GameObject _vmcHipsGO;
+    private GameObject _vmcRootGO;
+    private GameObject _vmcHipsGO;
     public JSONStorableBool useProfileJSON { get; } = new JSONStorableBool("ImportDefaultsOnLoad", true);
     public JSONStorableBool restorePoseAfterPossessJSON { get; } = new JSONStorableBool("RestorePoseAfterPossess", true);
     public JSONStorableBool previewTrackerOffsetJSON { get; } = new JSONStorableBool("PreviewTrackerOffset", false);
 
-        private FreeControllerV3WithSnapshot _leftHandController;
+    private FreeControllerV3WithSnapshot _leftHandController;
     private FreeControllerV3WithSnapshot _rightHandController;
-    
 
     public override void InitStorables()
     {
@@ -90,16 +89,18 @@ public class TrackersModule : EmbodyModuleBase, ITrackersModule
         AddMotionControl($"{MotionControlNames.ViveTrackerPrefix}7", () => context.viveTracker7 != null && context.viveTracker7.gameObject.activeInHierarchy ? context.viveTracker7 : null);
         AddMotionControl($"{MotionControlNames.ViveTrackerPrefix}8", () => context.viveTracker8 != null && context.viveTracker8.gameObject.activeInHierarchy ? context.viveTracker8 : null);
 
+        // TODO1: These should probably go in the context instead like the Vive ones.
         rootMotionControl = AddMotionControl($"{MotionControlNames.VmcTrackerPrefix}{MotionControlNames.VmcRoot}", () => vmcReceiver != null && vmcReceiver.RootTransform != null ? vmcReceiver.RootTransform : null);
-                rootMotionControl.enabled = false;
-                hipsMotionControl = AddMotionControl($"{MotionControlNames.VmcTrackerPrefix}{MotionControlNames.VmcHips}", () => _vmcHipsGO != null ? _vmcHipsGO.transform : null);
-                hipsMotionControl.enabled = false;
+        rootMotionControl.enabled = false;
+        hipsMotionControl = AddMotionControl($"{MotionControlNames.VmcTrackerPrefix}{MotionControlNames.VmcHips}", () => _vmcHipsGO != null ? _vmcHipsGO.transform : null);
+        hipsMotionControl.enabled = false;
 
-                useVMCJSON.setCallbackFunction = val =>
+        useVMCJSON.setCallbackFunction = val =>
         {
             if (val) StartVmcReceiver();
             else StopVmcReceiver();
             if (enabled) TryBindTrackers();
+            // TODO2: Update list of all trackers so we don't have to close and reopen the panel
         };
 
         previewTrackerOffsetJSON.setCallbackFunction = val =>
@@ -240,6 +241,7 @@ public class TrackersModule : EmbodyModuleBase, ITrackersModule
             Bind(motionControl);
                 if (useVMCJSON.val)
         {
+            // TODO3: We should probably have a list like the vive trackers have
             Bind(rootMotionControl);
             Bind(hipsMotionControl);
         }

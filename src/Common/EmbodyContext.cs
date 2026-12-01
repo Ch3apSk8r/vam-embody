@@ -64,6 +64,8 @@ public class EmbodyContext
     public Transform viveTracker8 => diagnostics.viveTracker8 ?? SuperController.singleton.viveTracker8;
     // ReSharper restore Unity.NoNullCoalescing
 
+    // TODO1: Perhaps put the VMC tracker transforms here?
+    
     public JSONStorableBool leftHandToggle { get; set; }
     public JSONStorableBool rightHandToggle { get; set; }
 
