@@ -46,10 +46,10 @@ public class TrackersModule : EmbodyModuleBase, ITrackersModule
     public VmcReceiverSource vmcReceiver { get; private set; }
     public JSONStorableBool useVMCJSON { get; } = new JSONStorableBool("UseVMC", false);
     public MotionControllerWithCustomPossessPoint rootMotionControl { get; private set; }
-    public MotionControllerWithCustomPossessPoint hipsMotionControl { get; private set; }
+    public List<MotionControllerWithCustomPossessPoint> vmcBoneMotionControls { get; } = new List<MotionControllerWithCustomPossessPoint>();
 
     private GameObject _vmcRootGO;
-    private GameObject _vmcHipsGO;
+    private readonly Dictionary<string, GameObject> _vmcBoneGOs = new Dictionary<string, GameObject>(StringComparer.OrdinalIgnoreCase);
     public JSONStorableBool useProfileJSON { get; } = new JSONStorableBool("ImportDefaultsOnLoad", true);
     public JSONStorableBool restorePoseAfterPossessJSON { get; } = new JSONStorableBool("RestorePoseAfterPossess", true);
     public JSONStorableBool previewTrackerOffsetJSON { get; } = new JSONStorableBool("PreviewTrackerOffset", false);
@@ -89,11 +89,15 @@ public class TrackersModule : EmbodyModuleBase, ITrackersModule
         AddMotionControl($"{MotionControlNames.ViveTrackerPrefix}7", () => context.viveTracker7 != null && context.viveTracker7.gameObject.activeInHierarchy ? context.viveTracker7 : null);
         AddMotionControl($"{MotionControlNames.ViveTrackerPrefix}8", () => context.viveTracker8 != null && context.viveTracker8.gameObject.activeInHierarchy ? context.viveTracker8 : null);
 
-        // TODO1: These should probably go in the context instead like the Vive ones.
         rootMotionControl = AddMotionControl($"{MotionControlNames.VmcTrackerPrefix}{MotionControlNames.VmcRoot}", () => vmcReceiver != null && vmcReceiver.RootTransform != null ? vmcReceiver.RootTransform : null);
         rootMotionControl.enabled = false;
-        hipsMotionControl = AddMotionControl($"{MotionControlNames.VmcTrackerPrefix}{MotionControlNames.VmcHips}", () => _vmcHipsGO != null ? _vmcHipsGO.transform : null);
-        hipsMotionControl.enabled = false;
+
+        foreach (var boneName in MotionControlNames.VmcBones)
+        {
+            var mc = AddMotionControl($"{MotionControlNames.VmcTrackerPrefix}{boneName}", () => GetVmcBoneTransform(boneName));
+            mc.enabled = false;
+            vmcBoneMotionControls.Add(mc);
+        }
 
         useVMCJSON.setCallbackFunction = val =>
         {
@@ -141,6 +145,14 @@ public class TrackersModule : EmbodyModuleBase, ITrackersModule
         }
     }
 
+    private Transform GetVmcBoneTransform(string boneName)
+    {
+        if (vmcReceiver == null) return null;
+        GameObject go;
+        if (!_vmcBoneGOs.TryGetValue(boneName, out go) || go == null) return null;
+        return go.transform;
+    }
+
     private MotionControllerWithCustomPossessPoint AddMotionControl(string motionControlName, Func<Transform> getMotionControl, string mappedControllerName = null, Action<MotionControllerWithCustomPossessPoint> configure = null)
     {
         var motionControl = MotionControllerWithCustomPossessPoint.Create(motionControlName, getMotionControl, configure);
@@ -157,23 +169,34 @@ public class TrackersModule : EmbodyModuleBase, ITrackersModule
         headMotionControl.offsetControllerBase = -eyesCenter;
     }
 
-                private void StartVmcReceiver()
+    private void StartVmcReceiver()
     {
         if (vmcReceiver != null) return;
-                _vmcRootGO = new GameObject("EmbodyVmcRoot_" + MotionControlNames.VmcRoot);
+        _vmcRootGO = new GameObject("EmbodyVmcRoot_" + MotionControlNames.VmcRoot);
         _vmcRootGO.transform.SetParent(SuperController.singleton.worldScaleTransform, false);
-        _vmcHipsGO = new GameObject("EmbodyVmcHips_" + MotionControlNames.VmcHips);
-        _vmcHipsGO.transform.SetParent(SuperController.singleton.worldScaleTransform, false);
+        foreach (var boneName in MotionControlNames.VmcBones)
+        {
+            var go = new GameObject("EmbodyVmc_" + boneName);
+            go.transform.SetParent(SuperController.singleton.worldScaleTransform, false);
+            _vmcBoneGOs[boneName] = go;
+        }
         vmcReceiver = new VmcReceiverSource();
         vmcReceiver.Start(VmcReceiverSource.DefaultPort, _vmcRootGO.transform, ex =>
-            SuperController.LogError($"Embody: Failed to start VMC receiver on port {VmcReceiverSource.DefaultPort}: {ex.Message}"));
+        SuperController.LogError($"Embody: Failed to start VMC receiver on port {VmcReceiverSource.DefaultPort}: {ex.Message}"));
+        foreach (var boneName in MotionControlNames.VmcBones)
+        {
+            vmcReceiver.RegisterBoneMirror(boneName, _vmcBoneGOs[boneName].transform);
+        }
         if (rootMotionControl != null && !rootMotionControl.enabled)
         {
             rootMotionControl.enabled = true;
         }
-        if (hipsMotionControl != null && !hipsMotionControl.enabled)
+        foreach (var mc in vmcBoneMotionControls)
         {
-            hipsMotionControl.enabled = true;
+            if (mc != null && !mc.enabled)
+            {
+                mc.enabled = true;
+            }
         }
     }
 
@@ -182,31 +205,36 @@ public class TrackersModule : EmbodyModuleBase, ITrackersModule
         if (vmcReceiver == null) return;
         vmcReceiver.Stop();
         vmcReceiver = null;
-                if (_vmcRootGO != null)
+        if (_vmcRootGO != null)
         {
             Destroy(_vmcRootGO);
             _vmcRootGO = null;
         }
-        if (_vmcHipsGO != null)
+        foreach (var kvp in _vmcBoneGOs.ToList())
         {
-            Destroy(_vmcHipsGO);
-            _vmcHipsGO = null;
+            if (kvp.Value != null)
+            {
+                Destroy(kvp.Value);
+            }
         }
+        _vmcBoneGOs.Clear();
         if (rootMotionControl != null && rootMotionControl.enabled)
         {
             rootMotionControl.enabled = false;
         }
-        if (hipsMotionControl != null && hipsMotionControl.enabled)
+        foreach (var mc in vmcBoneMotionControls)
         {
-            hipsMotionControl.enabled = false;
+            if (mc != null && mc.enabled)
+            {
+                mc.enabled = false;
+            }
         }
     }
 
-                private void Update()
-        {
-            vmcReceiver?.Update();
-            vmcReceiver?.UpdateBone(MotionControlNames.VmcHips, _vmcHipsGO != null ? _vmcHipsGO.transform : null);
-        }
+    private void Update()
+    {
+        vmcReceiver?.Update();
+    }
 
     public override void OnEnable()
     {
@@ -239,11 +267,11 @@ public class TrackersModule : EmbodyModuleBase, ITrackersModule
         BindFingers();
         foreach (var motionControl in viveTrackers)
             Bind(motionControl);
-                if (useVMCJSON.val)
+        if (useVMCJSON.val)
         {
-            // TODO3: We should probably have a list like the vive trackers have
             Bind(rootMotionControl);
-            Bind(hipsMotionControl);
+            foreach (var mc in vmcBoneMotionControls)
+                Bind(mc);
         }
     }
 

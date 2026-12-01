@@ -13,9 +13,20 @@ using UnityEngine;
         private UdpClient _client;
         private Thread _thread;
         private bool _running;
+        private readonly System.Collections.Generic.Dictionary<string, Transform> _boneMirrors = new System.Collections.Generic.Dictionary<string, Transform>(System.StringComparer.OrdinalIgnoreCase);
 
         public VmcState State => _handler.State;
         public Transform RootTransform { get; private set; }
+
+        public void RegisterBoneMirror(string boneName, Transform mirror)
+        {
+            _boneMirrors[boneName] = mirror;
+        }
+
+        public void UnregisterBoneMirror(string boneName)
+        {
+            _boneMirrors.Remove(boneName);
+        }
 
         public void Start(int port, Transform rootTransform, Action<Exception> onError)
         {
@@ -52,29 +63,29 @@ using UnityEngine;
             _thread = null;
         }
 
-        // Applies the latest VMC bone pose to the given mirror Transform.
-        public void UpdateBone(string boneName, Transform mirror)
-        {
-            if (mirror == null) return;
-            var s = _handler.State;
-            if (s.MessageCount == 0) return;
-            Pose p;
-            if (!s.Bones.TryGetValue(boneName, out p) || p == null) return;
-            mirror.SetPositionAndRotation(
-                new Vector3(p.X, p.Y, p.Z),
-                new Quaternion(p.Qx, p.Qy, p.Qz, p.Qw));
-        }
-
-        // Called every frame; applies the latest VMC root pose to the mirror Transform.
+        // Called every frame; applies the latest VMC root pose to the mirror Transform and every registered bone mirror.
         public void Update()
         {
-            if (RootTransform == null) return;
             var s = _handler.State;
             if (s.MessageCount == 0) return;
-            var p = s.Root;
-            RootTransform.SetPositionAndRotation(
-                new Vector3(p.X, p.Y, p.Z),
-                new Quaternion(p.Qx, p.Qy, p.Qz, p.Qw));
+
+            if (RootTransform != null)
+            {
+                var r = s.Root;
+                RootTransform.SetPositionAndRotation(
+                    new Vector3(r.X, r.Y, r.Z),
+                    new Quaternion(r.Qx, r.Qy, r.Qz, r.Qw));
+            }
+
+            foreach (var kvp in _boneMirrors)
+            {
+                Pose p;
+                if (kvp.Value == null) continue;
+                if (!s.Bones.TryGetValue(kvp.Key, out p) || p == null) continue;
+                kvp.Value.SetPositionAndRotation(
+                    new Vector3(p.X, p.Y, p.Z),
+                    new Quaternion(p.Qx, p.Qy, p.Qz, p.Qw));
+            }
         }
 
         private void Run()

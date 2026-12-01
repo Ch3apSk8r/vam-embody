@@ -6,7 +6,27 @@
     public const string ViveTrackerPrefix = "ViveTracker";
     public const string VmcTrackerPrefix = "VmcTracker";
     public const string VmcRoot = "Root";
-    public const string VmcHips = "Hips";
+
+    public static readonly string[] VmcBones =
+    {
+        "Hips",
+        "LeftUpperLeg",
+        "RightUpperLeg",
+        "LeftLowerLeg",
+        "RightLowerLeg",
+        "LeftFoot",
+        "RightFoot",
+        "Spine",
+        "Chest",
+        "UpperChest",
+        "Neck",
+        "LeftShoulder",
+        "RightShoulder",
+        "LeftUpperArm",
+        "RightUpperArm",
+        "LeftLowerArm",
+        "RightLowerArm",
+    };
 
     public static bool IsHeadOrHands(string name)
     {
