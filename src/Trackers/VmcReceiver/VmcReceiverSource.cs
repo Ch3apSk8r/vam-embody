@@ -21,11 +21,35 @@ using UnityEngine;
         public void RegisterBoneMirror(string boneName, Transform mirror)
         {
             _boneMirrors[boneName] = mirror;
+            UpdateParenting();
         }
 
         public void UnregisterBoneMirror(string boneName)
         {
             _boneMirrors.Remove(boneName);
+            UpdateParenting();
+        }
+
+        // Parent each mirror to its parent bone's mirror, or to RootTransform for the root-ish bones
+        // (Hips) and any bone whose parent is not registered.
+        private void UpdateParenting()
+        {
+            foreach (var kvp in _boneMirrors)
+            {
+                if (kvp.Value == null) continue;
+                string parentName = VmcHierarchy.GetParent(kvp.Key);
+                Transform parentTransform = null;
+                if (parentName != null)
+                {
+                    Transform pm;
+                    if (_boneMirrors.TryGetValue(parentName, out pm) && pm != null)
+                        parentTransform = pm;
+                }
+                if (parentTransform == null && RootTransform != null)
+                    parentTransform = RootTransform;
+                if (parentTransform != null && kvp.Value.parent != parentTransform)
+                    kvp.Value.SetParent(parentTransform, false);
+            }
         }
 
         public void Start(int port, Transform rootTransform, Action<Exception> onError)
@@ -64,6 +88,9 @@ using UnityEngine;
         }
 
         // Called every frame; applies the latest VMC root pose to the mirror Transform and every registered bone mirror.
+        // Bone poses are LOCAL poses relative to their parent bone (Unity HumanBodyBones hierarchy),
+        // so mirrors must be parented to the skeleton root and receive the local pose. Unity's transform
+        // hierarchy then composes the world transforms for us.
         public void Update()
         {
             var s = _handler.State;
@@ -72,9 +99,8 @@ using UnityEngine;
             if (RootTransform != null)
             {
                 var r = s.Root;
-                RootTransform.SetPositionAndRotation(
-                    new Vector3(r.X, r.Y, r.Z),
-                    new Quaternion(r.Qx, r.Qy, r.Qz, r.Qw));
+                RootTransform.localPosition = new Vector3(r.X, r.Y, r.Z);
+                RootTransform.localRotation = new Quaternion(r.Qx, r.Qy, r.Qz, r.Qw);
             }
 
             foreach (var kvp in _boneMirrors)
@@ -82,9 +108,8 @@ using UnityEngine;
                 Pose p;
                 if (kvp.Value == null) continue;
                 if (!s.Bones.TryGetValue(kvp.Key, out p) || p == null) continue;
-                kvp.Value.SetPositionAndRotation(
-                    new Vector3(p.X, p.Y, p.Z),
-                    new Quaternion(p.Qx, p.Qy, p.Qz, p.Qw));
+                kvp.Value.localPosition = new Vector3(p.X, p.Y, p.Z);
+                kvp.Value.localRotation = new Quaternion(p.Qx, p.Qy, p.Qz, p.Qw);
             }
         }
 

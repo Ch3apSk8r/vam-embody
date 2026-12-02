@@ -177,7 +177,7 @@ public class TrackersModule : EmbodyModuleBase, ITrackersModule
         foreach (var boneName in MotionControlNames.VmcBones)
         {
             var go = new GameObject("EmbodyVmc_" + boneName);
-            go.transform.SetParent(SuperController.singleton.worldScaleTransform, false);
+            go.transform.SetParent(_vmcRootGO.transform, false);
             _vmcBoneGOs[boneName] = go;
         }
         vmcReceiver = new VmcReceiverSource();

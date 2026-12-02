@@ -53,6 +53,7 @@ src\Trackers\VmcReceiver\OscTypes.cs
 src\Trackers\VmcReceiver\OscParser.cs
 src\Trackers\VmcReceiver\VmcReceiver.cs
 src\Trackers\VmcReceiver\VmcReceiverSource.cs
+src\Trackers\VmcReceiver\VmcHierarchy.cs
 src\Utilities\MoreScreen.cs
 src\Utilities\PossessionPose.cs
 src\Utilities\Utilities.cs
