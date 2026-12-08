@@ -173,7 +173,7 @@ public class TrackersModule : EmbodyModuleBase, ITrackersModule
     {
         if (vmcReceiver != null) return;
         _vmcRootGO = new GameObject("EmbodyVmcRoot_" + MotionControlNames.VmcRoot);
-        _vmcRootGO.transform.SetParent(SuperController.singleton.worldScaleTransform, false);
+        _vmcRootGO.transform.SetParent(SuperController.singleton.navigationRig, false);
         foreach (var boneName in MotionControlNames.VmcBones)
         {
             var go = new GameObject("EmbodyVmc_" + boneName);
