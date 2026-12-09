@@ -11,6 +11,9 @@ public interface ITrackersModule : IEmbodyModule
     JSONStorableBool restorePoseAfterPossessJSON { get; }
     JSONStorableBool previewTrackerOffsetJSON { get; }
     JSONStorableBool useVMCJSON { get; }
+    JSONStorableFloat vmcRootOffsetXJSON { get; }
+    JSONStorableFloat vmcRootOffsetZJSON { get; }
+    JSONStorableFloat vmcRootRotationYJSON { get; }
     List<MotionControllerWithCustomPossessPoint> motionControls { get; }
     IEnumerable<MotionControllerWithCustomPossessPoint> viveTrackers { get; }
     IEnumerable<MotionControllerWithCustomPossessPoint> headAndHands { get; }
@@ -45,10 +48,14 @@ public class TrackersModule : EmbodyModuleBase, ITrackersModule
     public List<FreeControllerV3WithSnapshot> controllers { get; } = new List<FreeControllerV3WithSnapshot>();
     public VmcReceiverSource vmcReceiver { get; private set; }
     public JSONStorableBool useVMCJSON { get; } = new JSONStorableBool("UseVMC", false);
+        public JSONStorableFloat vmcRootOffsetXJSON { get; } = new JSONStorableFloat("VMCRootOffsetX", 0f, -2f, 2f, false);
+    public JSONStorableFloat vmcRootOffsetZJSON { get; } = new JSONStorableFloat("VMCRootOffsetZ", 0f, -2f, 2f, false);
+    public JSONStorableFloat vmcRootRotationYJSON { get; } = new JSONStorableFloat("VMCRootRotationY", 0f, -180f, 180f, false);
     public MotionControllerWithCustomPossessPoint rootMotionControl { get; private set; }
     public List<MotionControllerWithCustomPossessPoint> vmcBoneMotionControls { get; } = new List<MotionControllerWithCustomPossessPoint>();
 
     private GameObject _vmcRootGO;
+    private GameObject _vmcRootOffsetGO;
     private readonly Dictionary<string, GameObject> _vmcBoneGOs = new Dictionary<string, GameObject>(StringComparer.OrdinalIgnoreCase);
     public JSONStorableBool useProfileJSON { get; } = new JSONStorableBool("ImportDefaultsOnLoad", true);
     public JSONStorableBool restorePoseAfterPossessJSON { get; } = new JSONStorableBool("RestorePoseAfterPossess", true);
@@ -98,6 +105,10 @@ public class TrackersModule : EmbodyModuleBase, ITrackersModule
             mc.enabled = false;
             vmcBoneMotionControls.Add(mc);
         }
+
+        vmcRootOffsetXJSON.setCallbackFunction = val => ApplyVmcRootOffset();
+        vmcRootOffsetZJSON.setCallbackFunction = val => ApplyVmcRootOffset();
+        vmcRootRotationYJSON.setCallbackFunction = val => ApplyVmcRootOffset();
 
         useVMCJSON.setCallbackFunction = val =>
         {
@@ -169,11 +180,25 @@ public class TrackersModule : EmbodyModuleBase, ITrackersModule
         headMotionControl.offsetControllerBase = -eyesCenter;
     }
 
+    private void ApplyVmcRootOffset()
+    {
+        if (_vmcRootOffsetGO == null) return;
+        _vmcRootOffsetGO.transform.localPosition = new Vector3(vmcRootOffsetXJSON.val, 0f, vmcRootOffsetZJSON.val);
+        _vmcRootOffsetGO.transform.localRotation = Quaternion.Euler(0f, vmcRootRotationYJSON.val, 0f);
+    }
+
     private void StartVmcReceiver()
     {
         if (vmcReceiver != null) return;
+        _vmcRootOffsetGO = new GameObject("EmbodyVmcRootOffset_" + MotionControlNames.VmcRoot);
+        _vmcRootOffsetGO.transform.SetParent(SuperController.singleton.navigationRig, false);
+        _vmcRootOffsetGO.transform.localPosition = new Vector3(vmcRootOffsetXJSON.val, 0f, vmcRootOffsetZJSON.val);
+        _vmcRootOffsetGO.transform.localRotation = Quaternion.Euler(0f, vmcRootRotationYJSON.val, 0f);
+
         _vmcRootGO = new GameObject("EmbodyVmcRoot_" + MotionControlNames.VmcRoot);
-        _vmcRootGO.transform.SetParent(SuperController.singleton.navigationRig, false);
+        _vmcRootGO.transform.SetParent(_vmcRootOffsetGO.transform, false);
+        _vmcRootGO.transform.localPosition = Vector3.zero;
+        _vmcRootGO.transform.localRotation = Quaternion.identity;
         foreach (var boneName in MotionControlNames.VmcBones)
         {
             var go = new GameObject("EmbodyVmc_" + boneName);
@@ -209,6 +234,11 @@ public class TrackersModule : EmbodyModuleBase, ITrackersModule
         {
             Destroy(_vmcRootGO);
             _vmcRootGO = null;
+        }
+        if (_vmcRootOffsetGO != null)
+        {
+            Destroy(_vmcRootOffsetGO);
+            _vmcRootOffsetGO = null;
         }
         foreach (var kvp in _vmcBoneGOs.ToList())
         {
