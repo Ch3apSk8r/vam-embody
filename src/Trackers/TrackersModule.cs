@@ -11,9 +11,6 @@ public interface ITrackersModule : IEmbodyModule
     JSONStorableBool restorePoseAfterPossessJSON { get; }
     JSONStorableBool previewTrackerOffsetJSON { get; }
     JSONStorableBool useVMCJSON { get; }
-    JSONStorableFloat vmcRootOffsetXJSON { get; }
-    JSONStorableFloat vmcRootOffsetZJSON { get; }
-    JSONStorableFloat vmcRootRotationYJSON { get; }
     List<MotionControllerWithCustomPossessPoint> motionControls { get; }
     IEnumerable<MotionControllerWithCustomPossessPoint> viveTrackers { get; }
     IEnumerable<MotionControllerWithCustomPossessPoint> headAndHands { get; }
@@ -48,15 +45,14 @@ public class TrackersModule : EmbodyModuleBase, ITrackersModule
     public List<FreeControllerV3WithSnapshot> controllers { get; } = new List<FreeControllerV3WithSnapshot>();
     public VmcReceiverSource vmcReceiver { get; private set; }
     public JSONStorableBool useVMCJSON { get; } = new JSONStorableBool("UseVMC", false);
-        public JSONStorableFloat vmcRootOffsetXJSON { get; } = new JSONStorableFloat("VMCRootOffsetX", 0f, -2f, 2f, false);
-    public JSONStorableFloat vmcRootOffsetZJSON { get; } = new JSONStorableFloat("VMCRootOffsetZ", 0f, -2f, 2f, false);
-    public JSONStorableFloat vmcRootRotationYJSON { get; } = new JSONStorableFloat("VMCRootRotationY", 0f, -180f, 180f, false);
     public MotionControllerWithCustomPossessPoint rootMotionControl { get; private set; }
     public List<MotionControllerWithCustomPossessPoint> vmcBoneMotionControls { get; } = new List<MotionControllerWithCustomPossessPoint>();
 
     private GameObject _vmcRootGO;
     private GameObject _vmcRootOffsetGO;
     private readonly Dictionary<string, GameObject> _vmcBoneGOs = new Dictionary<string, GameObject>(StringComparer.OrdinalIgnoreCase);
+    private bool _vmcAlignmentPending;
+    private VmcRootOffset _vmcRootOffset = VmcRootOffset.Zero;
     public JSONStorableBool useProfileJSON { get; } = new JSONStorableBool("ImportDefaultsOnLoad", true);
     public JSONStorableBool restorePoseAfterPossessJSON { get; } = new JSONStorableBool("RestorePoseAfterPossess", true);
     public JSONStorableBool previewTrackerOffsetJSON { get; } = new JSONStorableBool("PreviewTrackerOffset", false);
@@ -105,10 +101,6 @@ public class TrackersModule : EmbodyModuleBase, ITrackersModule
             mc.enabled = false;
             vmcBoneMotionControls.Add(mc);
         }
-
-        vmcRootOffsetXJSON.setCallbackFunction = val => ApplyVmcRootOffset();
-        vmcRootOffsetZJSON.setCallbackFunction = val => ApplyVmcRootOffset();
-        vmcRootRotationYJSON.setCallbackFunction = val => ApplyVmcRootOffset();
 
         useVMCJSON.setCallbackFunction = val =>
         {
@@ -180,20 +172,52 @@ public class TrackersModule : EmbodyModuleBase, ITrackersModule
         headMotionControl.offsetControllerBase = -eyesCenter;
     }
 
-    private void ApplyVmcRootOffset()
+        private void ApplyVmcRootOffset()
     {
         if (_vmcRootOffsetGO == null) return;
-        _vmcRootOffsetGO.transform.localPosition = new Vector3(vmcRootOffsetXJSON.val, 0f, vmcRootOffsetZJSON.val);
-        _vmcRootOffsetGO.transform.localRotation = Quaternion.Euler(0f, vmcRootRotationYJSON.val, 0f);
+        _vmcRootOffsetGO.transform.localPosition = new Vector3(_vmcRootOffset.x, 0f, _vmcRootOffset.z);
+        _vmcRootOffsetGO.transform.localRotation = Quaternion.Euler(0f, _vmcRootOffset.rotationY, 0f);
+    }
+
+    // Align the VMC root so the neck bone meets the head (the head is the source of truth and lives in the navigation rig).
+    private void AlignVmcRootWithHead()
+    {
+        if (vmcReceiver == null || _vmcRootGO == null || _vmcRootOffsetGO == null) return;
+        var neckTransform = GetVmcBoneTransform("Neck");
+        if (neckTransform == null) return;
+        var headTransform = context.head;
+        if (headTransform == null) return;
+
+        var rig = SuperController.singleton.navigationRig;
+
+        // Zero the offset so the neck pose reflects only the receiver's pose + rig.
+        _vmcRootOffsetGO.transform.localPosition = Vector3.zero;
+        _vmcRootOffsetGO.transform.localRotation = Quaternion.identity;
+
+        // Yaw-only delta. World-space yaw is fine: the rig's own yaw cancels out when comparing
+        // two transforms in the same rig.
+        _vmcRootOffset.rotationY = Mathf.DeltaAngle(neckTransform.rotation.eulerAngles.y, headTransform.rotation.eulerAngles.y);
+        ApplyVmcRootOffset();
+
+        // Re-measure neck after rotation; residual translation in rig-local space.
+        var neckLocalAfter = rig.InverseTransformPoint(neckTransform.position);
+        var headLocal = rig.InverseTransformPoint(headTransform.position);
+        var residual = headLocal - neckLocalAfter;
+        _vmcRootOffset.x = residual.x;
+        _vmcRootOffset.z = residual.z;
+        ApplyVmcRootOffset();
     }
 
     private void StartVmcReceiver()
     {
         if (vmcReceiver != null) return;
+        _vmcRootOffset = VmcRootOffset.Zero;
+        _vmcAlignmentPending = true;
         _vmcRootOffsetGO = new GameObject("EmbodyVmcRootOffset_" + MotionControlNames.VmcRoot);
         _vmcRootOffsetGO.transform.SetParent(SuperController.singleton.navigationRig, false);
-        _vmcRootOffsetGO.transform.localPosition = new Vector3(vmcRootOffsetXJSON.val, 0f, vmcRootOffsetZJSON.val);
-        _vmcRootOffsetGO.transform.localRotation = Quaternion.Euler(0f, vmcRootRotationYJSON.val, 0f);
+        _vmcRootOffsetGO.transform.localPosition = Vector3.zero;
+        _vmcRootOffsetGO.transform.localRotation = Quaternion.identity;
+
 
         _vmcRootGO = new GameObject("EmbodyVmcRoot_" + MotionControlNames.VmcRoot);
         _vmcRootGO.transform.SetParent(_vmcRootOffsetGO.transform, false);
@@ -225,11 +249,14 @@ public class TrackersModule : EmbodyModuleBase, ITrackersModule
         }
     }
 
-    private void StopVmcReceiver()
+        private void StopVmcReceiver()
     {
         if (vmcReceiver == null) return;
+        _vmcAlignmentPending = false;
+        _vmcRootOffset = VmcRootOffset.Zero;
         vmcReceiver.Stop();
         vmcReceiver = null;
+
         if (_vmcRootGO != null)
         {
             Destroy(_vmcRootGO);
@@ -261,9 +288,16 @@ public class TrackersModule : EmbodyModuleBase, ITrackersModule
         }
     }
 
-    private void Update()
+        private void Update()
     {
         vmcReceiver?.Update();
+        if (_vmcAlignmentPending && vmcReceiver != null && vmcReceiver.State.MessageCount > 0)
+        {
+            // The receiver applies the neck pose from the latest OSC packet each frame;
+            // run the alignment once real data is available.
+            AlignVmcRootWithHead();
+            _vmcAlignmentPending = false;
+        }
     }
 
     public override void OnEnable()
@@ -290,6 +324,9 @@ public class TrackersModule : EmbodyModuleBase, ITrackersModule
 
     public void TryBindTrackers()
     {
+        // Invalidate the alignment so possession poses are re-aligned on the next update.
+        _vmcAlignmentPending = true;
+
         if(Bind(headMotionControl))
             StartCoroutine(KeepHeadInPlaceCo(NavigationRigSnapshot.Snap()));
         Bind(leftHandMotionControl);

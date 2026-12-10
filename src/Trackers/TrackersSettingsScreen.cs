@@ -40,9 +40,7 @@ public class TrackersSettingsScreen : ScreenBase, IScreen
 
         CreateToggle(_trackers.useVMCJSON, true).label = "Use VMC Receiver";
 
-        CreateSlider(_trackers.vmcRootOffsetXJSON, true).label = "VMC Root Offset X";
-        CreateSlider(_trackers.vmcRootOffsetZJSON, true).label = "VMC Root Offset Z";
-        CreateSlider(_trackers.vmcRootRotationYJSON, true).label = "VMC Root Rotation Y";
+
 
 
         _handsToggleJSON = new JSONStorableBool("Enable hands", _trackers.leftHandMotionControl.enabled || _trackers.rightHandMotionControl.enabled);
